@@ -168,6 +168,50 @@
         return list.slice().sort((a, b) => (_keyIdx(a.original_key) - _keyIdx(b.original_key)) || _byTitle(a, b));
     }
 
+    // ── Exportação PDF ────────────────────────────────────────────────────
+    // Grupo = primeiro grau (≠1) que aparece na música antes de qualquer modulação.
+    const MAJ_GROUPS = ["6", "3", "4", "2"];
+    const MIN_GROUPS = ["3", "6"];
+    const _isMinorKey = v => /m$/.test(v || "");
+    function _firstMove(s) {
+        for (const x of _songInfo(s).seq) {
+            if (x.startsWith("!")) return null;   // modulou antes — desconsidera
+            if (x !== "1") return x;
+        }
+        return null;
+    }
+    function _exportGroups(list) {
+        const groups = [];
+        const build = (songs, order, title) => {
+            const buckets = new Map(order.map(d => [d, []]));
+            const rest = [], noH = [];
+            songs.forEach(s => {
+                if (!_songInfo(s).seq.length) { noH.push(s); return; }
+                const fm = _firstMove(s);
+                (buckets.has(fm) ? buckets.get(fm) : rest).push(s);
+            });
+            order.forEach(d => { const arr = buckets.get(d); if (arr.length)
+                groups.push({ title: `${title} — vai ao ${d}º grau no início`, songs: _sortBySimilarity(arr) }); });
+            if (rest.length) groups.push({ title: `${title} — outros inícios`, songs: _sortBySimilarity(rest) });
+            if (noH.length)  groups.push({ title: `${title} — sem harmonia cadastrada`, songs: noH.sort(_byTitle) });
+        };
+        build(list.filter(s => !_isMinorKey(s.original_key)), MAJ_GROUPS, "Tons maiores");
+        build(list.filter(s =>  _isMinorKey(s.original_key)), MIN_GROUPS, "Tons menores");
+        return groups;
+    }
+    const _loadScript = src => new Promise((res, rej) => {
+        if (document.querySelector(`script[src="${src}"]`)) return res();
+        const el = document.createElement("script");
+        el.src = src; el.onload = res; el.onerror = () => rej(new Error("Falha ao carregar " + src));
+        document.head.appendChild(el);
+    });
+    async function _ensurePdfLibs() {
+        if (!(window.jspdf && window.jspdf.jsPDF))
+            await _loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+        if (!window.jspdf.jsPDF.API.autoTable)
+            await _loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+    }
+    const _hex = h => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
     const keyLabel = v => {
         const k = window.HarmonyEngine.allKeys().find(k => k.value === v);
         if (!v) return "—"; return /m$/.test(v) ? v.slice(0, -1) + "-" : v + "+";
@@ -278,6 +322,9 @@
                         <button class="filter-pill ha-sort${f.sort === "sim" ? " active" : ""}" data-sort="sim"><i class="fa-solid fa-diagram-project"></i> Similaridade harmônica</button>
                         <button class="filter-pill ha-sort${f.sort === "key" ? " active" : ""}" data-sort="key"><i class="fa-solid fa-key"></i> Tom</button>
                     </div>
+                    <button id="ha-export" class="btn btn-primary" style="margin-left:auto;height:30px;padding:0 12px;font-size:.8rem;">
+                        <i class="fa-solid fa-file-pdf"></i> Exportar harmonias
+                    </button>
                     ${["harm:Harm","letra:Letra","link:Link"].map(p => {
                         const [k, lbl] = p.split(":");
                         return `<div style="display:flex;align-items:center;gap:4px;">
@@ -347,6 +394,75 @@
             );
         },
 
+        _exportPdf: async function () {
+            const btn = document.getElementById("ha-export");
+            const list = _applyFilters(_st.allSongs);
+            if (!list.length) { window.HMSApp.showToast("Nenhuma música no filtro.", "warning"); return; }
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Gerando…'; }
+            try {
+                await _ensurePdfLibs();
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+                doc.setFontSize(14); doc.text("Análise Harmônica", 10, 12);
+                doc.setFontSize(8); doc.setTextColor(120);
+                doc.text(`${list.length} músicas · ${new Date().toLocaleDateString("pt-BR")}`, 10, 17);
+                doc.setTextColor(0);
+
+                const body = [];
+                _exportGroups(list).forEach(g => {
+                    body.push([{ content: `${g.title} (${g.songs.length})`, colSpan: 4,
+                        styles: { fillColor: [55, 48, 107], textColor: 255, fontStyle: "bold", fontSize: 9 } }]);
+                    g.songs.forEach(s => body.push([
+                        s.title + (s.artist ? `\n${s.artist}` : ""),
+                        keyLabel(s.original_key),
+                        { content: _songInfo(s).seq.join("  "), _seq: _songInfo(s).seq },
+                        (s.harmony_str || "").trim() || "—",
+                    ]));
+                });
+
+                doc.autoTable({
+                    startY: 21,
+                    head: [["Música", "Tom", "Graus", "Harmonia funcional"]],
+                    body,
+                    theme: "grid",
+                    styles: { fontSize: 7.5, cellPadding: 1.5, valign: "top", overflow: "linebreak" },
+                    headStyles: { fillColor: [30, 30, 40], textColor: 255 },
+                    columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 11, halign: "center", fontStyle: "bold" },
+                                    2: { cellWidth: 62 }, 3: { cellWidth: "auto" } },
+                    margin: { left: 8, right: 8 },
+                    // Desenha as bolas coloridas dos graus
+                    didParseCell: d => { if (d.section === "body" && d.column.index === 2 && d.cell.raw && d.cell.raw._seq) { d.cell.text = [""]; d.cell.styles.minCellHeight = Math.ceil(d.cell.raw._seq.length / 11) * 4.8 + 2; } },
+                    didDrawCell: d => {
+                        if (d.section !== "body" || d.column.index !== 2 || !d.cell.raw || !d.cell.raw._seq) return;
+                        const r = 1.9; let x = d.cell.x + 1.5; let y = d.cell.y + 1.5 + r;
+                        const maxX = d.cell.x + d.cell.width - 1.5;
+                        d.cell.raw._seq.forEach(t => {
+                            const isMod = t.startsWith("!");
+                            const w = isMod ? 6 : (t === "5.5" ? 5.6 : r * 2);
+                            if (x + w > maxX) { x = d.cell.x + 1.5; y += r * 2 + 1; }
+                            const col = isMod ? [139, 92, 246] : _hex(DEG_COLORS[t] || "#888888");
+                            doc.setFillColor(...col);
+                            doc.roundedRect(x, y - r, w, r * 2, r, r, "F");
+                            doc.setTextColor(255); doc.setFontSize(5.5); doc.setFont(undefined, "bold");
+                            doc.text(t, x + w / 2, y + 0.7, { align: "center" });
+                            x += w + 0.8;
+                        });
+                        doc.setTextColor(0); doc.setFont(undefined, "normal");
+                    },
+                    didDrawPage: () => {
+                        doc.setFontSize(7); doc.setTextColor(150);
+                        doc.text(`Página ${doc.internal.getNumberOfPages()}`, doc.internal.pageSize.getWidth() - 20, doc.internal.pageSize.getHeight() - 5);
+                        doc.setTextColor(0);
+                    },
+                });
+                doc.save(`harmonias_${new Date().toISOString().slice(0,10)}.pdf`);
+            } catch (e) {
+                console.error("[HarmonicAnalysis] export:", e);
+                window.HMSApp.showToast("Erro ao gerar PDF (precisa de internet para carregar o gerador).", "error");
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-file-pdf"></i> Exportar harmonias'; }
+            }
+        },
         _bindFilterEvents() {
             const wrap = document.getElementById("ha-filters");
             if (!wrap) return;
@@ -361,6 +477,7 @@
                 }));
             wrap.querySelectorAll(".ha-key").forEach(btn =>
                 btn.addEventListener("click", () => { toggle(f.keys, btn.dataset.key); C._renderFilters(); }));
+            document.getElementById("ha-export")?.addEventListener("click", () => C._exportPdf());
             wrap.querySelectorAll(".ha-sort").forEach(btn =>
                 btn.addEventListener("click", () => { f.sort = btn.dataset.sort; C._renderFilters(); }));
             wrap.querySelectorAll(".ha-kmode").forEach(btn =>
