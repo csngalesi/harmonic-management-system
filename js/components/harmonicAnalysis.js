@@ -239,7 +239,7 @@
                         <div style="display:flex;flex-wrap:wrap;gap:4px;">${balls || '<span style="color:var(--text-muted);font-size:.75rem;">—</span>'}</div>
                     </td>
                     <td style="padding:8px 10px;vertical-align:top;">
-                        <div class="sd-func-wrap" style="display:flex;flex-wrap:wrap;gap:4px;">${HE.renderFuncHtml(s.harmony_str, esc)}</div>
+                        <div style="font-size:.85rem;color:var(--text-primary);white-space:pre-wrap;word-break:break-word;line-height:1.5;">${s.harmony_str && s.harmony_str.trim() ? esc(s.harmony_str.trim()) : '<span style="color:var(--text-muted);">—</span>'}</div>
                     </td>
                 </tr>`;
             }).join("");

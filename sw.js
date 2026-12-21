@@ -4,7 +4,7 @@
  * Strategy: Cache-first for static assets, network-first for API calls.
  */
 
-const CACHE_NAME = 'hms-v71';
+const CACHE_NAME = 'hms-v72';
 
 
 
@@ -35,7 +35,7 @@ const APP_SHELL = [
     '/js/components/harmonicMelodic.js?v=14',
     '/js/components/harmonicBass.js?v=15',
     '/js/components/randomTrain.js?v=6',
-    '/js/components/harmonicAnalysis.js?v=1',
+    '/js/components/harmonicAnalysis.js?v=2',
     '/js/components/guitarSampler.js?v=18',
     '/js/app.js?v=29',
     // CDN libs
