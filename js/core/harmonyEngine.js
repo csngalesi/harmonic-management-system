@@ -20,6 +20,8 @@
     const DEG_COLORS = ['', '#ef4444', '#eab308', '#16a34a', '#795548', '#2563eb', '#f472b6', '#6b7280'];
     const DOT_DEG_COLOR = '#f97316'; // laranja — para acordes X.Y (ex: 5.5)
     const ONE_B_COLOR   = '#881337'; // vinho — grau "1b": dominante do 3º (5"3" / 5(3), ex: C#7 em D)
+    const B3O_COLOR     = '#86efac'; // verde claro — diminuto de passagem b3o (ex: F° em D)
+    const isB3o = v => /^b3o/.test(String(v || ''));
 
     // True quando o SEC_DOM é a dominante simples do 3º grau sem mostrar o alvo: 5"3", 57"3m". (5(3) conta como 3º grau)
     function isOneB(token) {
@@ -398,6 +400,7 @@
                     value: renderDegreeToken(token.value, keyState),
                     deg: degNum,
                     isMinorChord: degNum !== null ? _isMinorDegToken(token.value, keyState) : false,
+                    isB3o: isB3o(token.value),
                 });
 
             } else if (token.type === 'SEC_DOM') {
@@ -1058,7 +1061,7 @@
                             const cDeg  = cDegM ? parseInt(cDegM[1]) : null;
                             // Minor if explicit suffix m/h/o; bare degree treated as major in Func view
                             const cIsMinor = /^[b#]?[1-7][mho]/.test(t.value);
-                            const cColor   = degreeColor(cDeg, cIsMinor);
+                            const cColor   = isB3o(t.value) ? B3O_COLOR : degreeColor(cDeg, cIsMinor);
                             const cStyle   = cColor ? ` style="background:${cColor}28;border-color:${cColor};color:${cColor};"` : '';
                             out.push(`<span class="sd-chord"${cStyle}>${_esc(t.value)}</span>`);
                             break;
@@ -1115,6 +1118,7 @@
         /** Grau especial "1b" (5"3"): detecção e cor vinho. */
         isOneB,
         ONE_B_COLOR,
+        B3O_COLOR,
 
         // For unit testing
         _noteToIdx: noteToIdx,

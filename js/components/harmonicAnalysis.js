@@ -11,9 +11,9 @@
         .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
     const FLAG_LBL = ["Sem flag","Verde","Amarelo","Vermelho","Azul","Roxo","Outro"];
-    const DEG_COLORS = { "1":"#ef4444","2":"#eab308","3":"#16a34a","4":"#795548",
+    const DEG_COLORS = { "1":"#ef4444","2":"#eab308","b3o":"#86efac","3":"#16a34a","4":"#795548",
                          "5":"#2563eb","5.5":"#f97316","6":"#f472b6","7":"#6b7280","1b":"#881337" };
-    const DEG_ORDER = ["1","2","3","4","5","5.5","6","7","1b"];
+    const DEG_ORDER = ["1","2","b3o","3","4","5","5.5","6","7","1b"];
 
     const _st = {
         setlists: [], allSongs: [], memberMap: {}, fetchedSlIds: new Set(),
@@ -40,7 +40,8 @@
             for (const t of toks || []) {
                 if (t.type === "CHORD") {
                     const m = String(t.value).match(/^[b#]?([1-7])/);
-                    if (m) add(m[1]);
+                    if (/^b3o/.test(String(t.value))) add("b3o");
+                    else if (m) add(m[1]);
                 } else if (t.type === "DOT_DEGREE") {
                     add("5.5");
                 } else if (t.type === "SEC_DOM") {
@@ -80,11 +81,11 @@
 
     const ball = (d, on = true, extraCls = "", size = 26) => {
         const c = DEG_COLORS[d];
-        const w = (d === "5.5" || d === "1b") ? size + Math.round(size * .45) : size;
+        const w = (d === "5.5" || d === "1b" || d === "b3o") ? size + Math.round(size * .45) : size;
         return `<span class="ha-ball ${extraCls}" data-deg="${d}" title="Grau ${d}"
             style="display:inline-flex;align-items:center;justify-content:center;
             min-width:${w}px;height:${size}px;padding:0 ${size > 18 ? 4 : 2}px;border-radius:99px;
-            background:${on ? c : "transparent"};color:${on ? "#fff" : c};
+            background:${on ? c : "transparent"};color:${on ? (d === "b3o" ? "#14532d" : "#fff") : (d === "b3o" ? "#4ade80" : c)};
             border:2px solid ${c};font-weight:700;font-size:${size > 22 ? ".8rem" : size > 18 ? ".7rem" : ".62rem"};
             cursor:${extraCls ? "pointer" : "default"};opacity:${on ? 1 : .45};
             box-sizing:border-box;">${d}</span>`;
@@ -137,7 +138,7 @@
     }
     // Ordem lexicográfica pela sequência de graus a partir do começo da música:
     // 1 6 4 3 2 … < 1 6 4 3 5.5 … ; modulação (!m!/!M!) vem depois dos graus.
-    const _RANK = { "1":1, "2":2, "3":3, "4":4, "5":5, "5.5":5.5, "6":6, "7":7, "1b":7.5, "!M!":8, "!m!":9 };
+    const _RANK = { "1":1, "2":2, "b3o":2.5, "3":3, "4":4, "5":5, "5.5":5.5, "6":6, "7":7, "1b":7.5, "!M!":8, "!m!":9 };
     function _sortBySimilarity(list) {
         const withH = list.filter(s => _songInfo(s).seq.length);
         const noH   = list.filter(s => !_songInfo(s).seq.length).sort(_byTitle);
@@ -440,12 +441,12 @@
                         const maxX = d.cell.x + d.cell.width - 1.5;
                         d.cell.raw._seq.forEach(t => {
                             const isMod = t.startsWith("!");
-                            const w = isMod ? 6 : ((t === "5.5" || t === "1b") ? 5.6 : r * 2);
+                            const w = isMod ? 6 : ((t === "5.5" || t === "1b" || t === "b3o") ? 5.6 : r * 2);
                             if (x + w > maxX) { x = d.cell.x + 1.5; y += r * 2 + 1; }
                             const col = isMod ? [139, 92, 246] : _hex(DEG_COLORS[t] || "#888888");
                             doc.setFillColor(...col);
                             doc.roundedRect(x, y - r, w, r * 2, r, r, "F");
-                            doc.setTextColor(255); doc.setFontSize(5.5); doc.setFont(undefined, "bold");
+                            if (t === "b3o") doc.setTextColor(20, 83, 45); else doc.setTextColor(255); doc.setFontSize(5.5); doc.setFont(undefined, "bold");
                             doc.text(t, x + w / 2, y + 0.7, { align: "center" });
                             x += w + 0.8;
                         });

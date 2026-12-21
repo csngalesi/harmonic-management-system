@@ -1267,6 +1267,7 @@
                 const colorOf = (t) => {
                     if (!t) return null;
                     if (t.isOneB) return (window.HarmonyEngine && window.HarmonyEngine.ONE_B_COLOR) || '#881337';
+                    if (t.isB3o) return (window.HarmonyEngine && window.HarmonyEngine.B3O_COLOR) || '#86efac';
                     if (t.isDotDegree) return '#f97316';
                     let d = t.deg;
                     if (!d || d < 1 || d > 7) {
@@ -2232,6 +2233,7 @@
                 const colorOf = (t) => {
                     if (!t) return null;
                     if (t.isOneB) return (window.HarmonyEngine && window.HarmonyEngine.ONE_B_COLOR) || '#881337';
+                    if (t.isB3o) return (window.HarmonyEngine && window.HarmonyEngine.B3O_COLOR) || '#86efac';
                     if (t.isDotDegree) return '#f97316';
                     let d = t.deg;
                     if (!d || d < 1 || d > 7) {
