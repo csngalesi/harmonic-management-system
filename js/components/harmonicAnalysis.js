@@ -1,0 +1,306 @@
+/**
+ * HMS — Análise Harmônica  v1
+ * Filtros iguais ao Treino Aleatório + filtro de GRAUS (bolas coloridas).
+ * Lista as músicas que satisfazem os filtros: Música | Tom | Graus | Harmonia funcional.
+ */
+(function () {
+    "use strict";
+
+    const esc = s => String(s || "")
+        .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+    const FLAG_LBL = ["Sem flag","Verde","Amarelo","Vermelho","Azul","Roxo","Outro"];
+    const DEG_COLORS = { "1":"#ef4444","2":"#eab308","3":"#16a34a","4":"#795548",
+                         "5":"#2563eb","5.5":"#f97316","6":"#f472b6","7":"#6b7280" };
+    const DEG_ORDER = ["1","2","3","4","5","5.5","6","7"];
+
+    const _st = {
+        setlists: [], allSongs: [], memberMap: {}, fetchedSlIds: new Set(),
+        degCache: new Map(),
+        filters: {
+            setlistIds: new Set(), keys: new Set(), flags: new Set(), degrees: new Set(),
+            harm: null, letra: null, link: null,
+        },
+    };
+
+    // ── Extrai o conjunto de graus presentes na harmonia funcional ─────────
+    function _songDegrees(song) {
+        const str = song.harmony_str || "";
+        if (_st.degCache.has(song.id) && _st.degCache.get(song.id).str === str)
+            return _st.degCache.get(song.id).set;
+        const set = new Set();
+        const HE = window.HarmonyEngine;
+        const walk = toks => {
+            for (const t of toks || []) {
+                if (t.type === "CHORD") {
+                    const m = String(t.value).match(/^[b#]?([1-7])/);
+                    if (m) set.add(m[1]);
+                } else if (t.type === "DOT_DEGREE") {
+                    set.add("5.5");
+                } else if (t.type === "SEC_DOM") {
+                    const m = String(t.target || "").match(/^[b#]?([1-7])/);
+                    if (m) set.add(m[1]);
+                    if (String(t.target || "").includes(".")) set.add("5.5");
+                } else if (t.type === "SECTION") {
+                    try { walk(HE.tokenize(t.content)); } catch (e) {}
+                }
+            }
+        };
+        if (str.trim() && HE && HE.tokenize) {
+            try { walk(HE.tokenize(str)); } catch (e) {}
+        }
+        _st.degCache.set(song.id, { str, set });
+        return set;
+    }
+
+    const ball = (d, on = true, extraCls = "", size = 26) => {
+        const c = DEG_COLORS[d];
+        const w = d === "5.5" ? size + 12 : size;
+        return `<span class="ha-ball ${extraCls}" data-deg="${d}" title="Grau ${d}"
+            style="display:inline-flex;align-items:center;justify-content:center;
+            min-width:${w}px;height:${size}px;padding:0 4px;border-radius:99px;
+            background:${on ? c : "transparent"};color:${on ? "#fff" : c};
+            border:2px solid ${c};font-weight:700;font-size:${size > 22 ? ".8rem" : ".7rem"};
+            cursor:${extraCls ? "pointer" : "default"};opacity:${on ? 1 : .45};
+            box-sizing:border-box;">${d}</span>`;
+    };
+
+    function _applyFilters(songs) {
+        const f = _st.filters;
+        let r = songs;
+        if (f.setlistIds.size > 0)
+            r = r.filter(s => {
+                const sl = _st.memberMap[s.id];
+                return sl && [...f.setlistIds].some(id => sl.has(id));
+            });
+        if (f.keys.size > 0)   r = r.filter(s => f.keys.has(s.original_key));
+        if (f.flags.size > 0)  r = r.filter(s => f.flags.has(s.status_flag ?? 0));
+        if (f.harm !== null)   r = r.filter(s => !!(s.harmony_str && s.harmony_str.trim()) === f.harm);
+        if (f.letra !== null)  r = r.filter(s => !!s.has_lyrics === f.letra);
+        if (f.link !== null)   r = r.filter(s => !!s.audio_url === f.link);
+        if (f.degrees.size > 0)
+            r = r.filter(s => {
+                const ds = _songDegrees(s);
+                return [...f.degrees].every(d => ds.has(d));
+            });
+        return r;
+    }
+
+    async function _fetchSetlistMembership(slId) {
+        if (_st.fetchedSlIds.has(slId)) return;
+        _st.fetchedSlIds.add(slId);
+        try {
+            const songs = await window.HMSAPI.Songs.getAll({ setlistId: slId });
+            (songs || []).forEach(s => {
+                if (!_st.memberMap[s.id]) _st.memberMap[s.id] = new Set();
+                _st.memberMap[s.id].add(slId);
+            });
+        } catch (e) { _st.fetchedSlIds.delete(slId); }
+    }
+
+    const keyLabel = v => {
+        const k = window.HarmonyEngine.allKeys().find(k => k.value === v);
+        return k ? k.label : (v || "—");
+    };
+
+    const C = {
+        render: async function () {
+            const content = document.getElementById("main-content");
+            content.innerHTML = `
+                <div class="page-header">
+                    <div class="page-title">
+                        <div class="page-title-icon"><i class="fa-solid fa-magnifying-glass-chart"></i></div>
+                        <div>
+                            <h2>Análise Harmônica</h2>
+                            <p>Filtre o repertório por graus e veja a harmonia funcional de cada música</p>
+                        </div>
+                    </div>
+                </div>
+                <div id="ha-filters">
+                    <div style="text-align:center;padding:3rem;color:var(--text-muted);">
+                        <i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem;"></i>
+                        <div style="margin-top:.75rem;">Carregando playlists e músicas…</div>
+                    </div>
+                </div>
+                <div id="ha-results"></div>`;
+
+            try {
+                const [setlists, songs] = await Promise.all([
+                    window.HMSAPI.Setlists.getAll(),
+                    window.HMSAPI.Songs.getAll(),
+                ]);
+                _st.setlists = setlists || [];
+                _st.allSongs = (songs || []).slice()
+                    .sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), "pt-BR"));
+                if (window.HMSOffline && window.HMSOffline.isOffline()) {
+                    try {
+                        const links = await window.HMSOfflineDB.setlistSongs.getAll();
+                        links.forEach(l => {
+                            if (!_st.memberMap[l.song_id]) _st.memberMap[l.song_id] = new Set();
+                            _st.memberMap[l.song_id].add(l.setlist_id);
+                            _st.fetchedSlIds.add(l.setlist_id);
+                        });
+                    } catch (e) { console.warn("[HarmonicAnalysis] offline memberMap:", e); }
+                }
+            } catch (err) {
+                _st.setlists = []; _st.allSongs = [];
+                window.HMSApp.showToast("Erro ao carregar dados.", "error");
+            }
+            C._renderFilters();
+        },
+
+        _renderFilters() {
+            const wrap = document.getElementById("ha-filters");
+            if (!wrap) return;
+            const f = _st.filters;
+
+            const setlistChips = _st.setlists.length
+                ? _st.setlists.map(sl => {
+                    const on = f.setlistIds.has(sl.id);
+                    const loading = on && !_st.fetchedSlIds.has(sl.id);
+                    return `<button class="filter-pill ha-setlist${on ? " active" : ""}"
+                        data-id="${esc(sl.id)}" style="height:28px;border-radius:99px;">
+                        ${loading ? '<i class="fa-solid fa-spinner fa-spin" style="font-size:.65rem;"></i> ' : ""}${esc(sl.name)}</button>`;
+                }).join("")
+                : `<span style="font-size:.78rem;color:var(--text-muted);">Nenhuma playlist encontrada</span>`;
+
+            const keyChips = window.HarmonyEngine.allKeys().map(k =>
+                `<button class="filter-pill ha-key${f.keys.has(k.value) ? " active" : ""}" data-key="${esc(k.value)}">${esc(k.label)}</button>`
+            ).join("");
+
+            const flagBtn = n => `<button class="filter-pill sf-${n} ha-flag${f.flags.has(n) ? " active" : ""}" data-flag="${n}" title="${FLAG_LBL[n]}"><i class="fa-solid fa-flag"></i></button>`;
+            const flagChips = `
+                <button class="filter-pill ha-flag-all${f.flags.size === 0 ? " active" : ""}" title="Todas">·</button>
+                ${[1,2,3,4,5].map(flagBtn).join("")}
+                <button class="filter-pill ha-flag${f.flags.has(0) ? " active" : ""}" data-flag="0" title="${FLAG_LBL[0]}"><i class="fa-solid fa-flag" style="opacity:.25;"></i></button>`;
+
+            const degChips = `
+                <button class="filter-pill ha-deg-all${f.degrees.size === 0 ? " active" : ""}" title="Todos">·</button>
+                ${DEG_ORDER.map(d => ball(d, f.degrees.has(d), "ha-deg", 28)).join("")}`;
+
+            const tri = (cls, cur, val, label) =>
+                `<button class="filter-pill ${cls}${cur === val ? " active" : ""}" data-val="${val}">${label}</button>`;
+
+            wrap.innerHTML = `
+            <div class="panel" style="margin-bottom:.75rem;padding:14px 16px;">
+                <div style="margin-bottom:14px;">
+                    <div class="filter-group-label">PLAYLISTS <span class="filter-group-hint">vazio = todas</span></div>
+                    <div class="filter-row">${setlistChips}</div>
+                </div>
+                <div style="margin-bottom:14px;">
+                    <div class="filter-group-label">TOM <span class="filter-group-hint">vazio = todos</span></div>
+                    <div class="filter-row">${keyChips}</div>
+                </div>
+                <div style="margin-bottom:14px;">
+                    <div class="filter-group-label">FLAG <span class="filter-group-hint">vazio = todas</span></div>
+                    <div class="filter-row" style="align-items:center;">${flagChips}</div>
+                </div>
+                <div style="margin-bottom:14px;">
+                    <div class="filter-group-label">GRAUS <span class="filter-group-hint">vazio = todos · música deve conter todos os selecionados</span></div>
+                    <div class="filter-row" style="align-items:center;gap:6px;">${degChips}</div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;">
+                    ${["harm:Harm","letra:Letra","link:Link"].map(p => {
+                        const [k, lbl] = p.split(":");
+                        return `<div style="display:flex;align-items:center;gap:4px;">
+                            <span class="filter-label">${lbl}:</span>
+                            ${tri("ha-" + k, f[k], null, "·")}${tri("ha-" + k, f[k], true, "S")}${tri("ha-" + k, f[k], false, "N")}
+                        </div>`;
+                    }).join("")}
+                </div>
+            </div>`;
+
+            C._bindFilterEvents();
+            C._renderResults();
+        },
+
+        _renderResults() {
+            const box = document.getElementById("ha-results");
+            if (!box) return;
+            const pending = [..._st.filters.setlistIds].some(id => !_st.fetchedSlIds.has(id));
+            if (pending) {
+                box.innerHTML = `<div style="padding:1.5rem;text-align:center;color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Calculando…</div>`;
+                return;
+            }
+            const list = _applyFilters(_st.allSongs);
+            C._list = list;
+            const HE = window.HarmonyEngine;
+            const rows = list.map((s, i) => {
+                const ds = _songDegrees(s);
+                const balls = DEG_ORDER.filter(d => ds.has(d)).map(d => ball(d, true, "", 22)).join("");
+                return `<tr class="ha-row" data-idx="${i}" style="cursor:pointer;border-bottom:1px solid var(--glass-border);">
+                    <td style="padding:8px 10px;vertical-align:top;">
+                        <div style="font-weight:600;color:var(--text-primary);">${esc(s.title)}</div>
+                        ${s.artist ? `<div style="font-size:.72rem;color:var(--text-muted);">${esc(s.artist)}</div>` : ""}
+                    </td>
+                    <td style="padding:8px 10px;vertical-align:top;white-space:nowrap;font-family:var(--font-mono);font-size:.8rem;">${esc(keyLabel(s.original_key))}</td>
+                    <td style="padding:8px 10px;vertical-align:top;">
+                        <div style="display:flex;flex-wrap:wrap;gap:4px;">${balls || '<span style="color:var(--text-muted);font-size:.75rem;">—</span>'}</div>
+                    </td>
+                    <td style="padding:8px 10px;vertical-align:top;">
+                        <div class="sd-func-wrap" style="display:flex;flex-wrap:wrap;gap:4px;">${HE.renderFuncHtml(s.harmony_str, esc)}</div>
+                    </td>
+                </tr>`;
+            }).join("");
+
+            box.innerHTML = `
+            <div class="panel" style="padding:10px 12px;">
+                <div style="font-size:.82rem;color:var(--text-muted);margin-bottom:8px;">
+                    <i class="fa-solid fa-music"></i> <strong style="color:var(--text-primary);">${list.length}</strong> música${list.length !== 1 ? "s" : ""}
+                </div>
+                ${list.length ? `
+                <div style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;">
+                    <thead><tr style="text-align:left;font-size:.7rem;letter-spacing:.06em;color:var(--text-muted);border-bottom:1px solid var(--glass-border);">
+                        <th style="padding:6px 10px;width:24%;">MÚSICA</th>
+                        <th style="padding:6px 10px;width:10%;">TOM</th>
+                        <th style="padding:6px 10px;width:18%;">GRAUS</th>
+                        <th style="padding:6px 10px;">HARMONIA FUNCIONAL</th>
+                    </tr></thead>
+                    <tbody>${rows}</tbody>
+                </table></div>`
+                : `<div style="padding:1.5rem;text-align:center;color:var(--text-muted);">Nenhuma música encontrada com esses filtros.</div>`}
+            </div>`;
+
+            box.querySelectorAll(".ha-row").forEach(tr =>
+                tr.addEventListener("click", () => {
+                    const s = C._list[+tr.dataset.idx];
+                    if (s && window.RepertoireComponent?._openShowDetail) window.RepertoireComponent._openShowDetail(s);
+                })
+            );
+        },
+
+        _bindFilterEvents() {
+            const wrap = document.getElementById("ha-filters");
+            if (!wrap) return;
+            const f = _st.filters;
+            const toggle = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
+
+            wrap.querySelectorAll(".ha-setlist").forEach(btn =>
+                btn.addEventListener("click", async () => {
+                    const id = btn.dataset.id;
+                    if (f.setlistIds.has(id)) { f.setlistIds.delete(id); C._renderFilters(); }
+                    else { f.setlistIds.add(id); C._renderFilters(); await _fetchSetlistMembership(id); C._renderFilters(); }
+                }));
+            wrap.querySelectorAll(".ha-key").forEach(btn =>
+                btn.addEventListener("click", () => { toggle(f.keys, btn.dataset.key); C._renderFilters(); }));
+            wrap.querySelector(".ha-flag-all")?.addEventListener("click", () => { f.flags.clear(); C._renderFilters(); });
+            wrap.querySelectorAll(".ha-flag").forEach(btn =>
+                btn.addEventListener("click", () => { toggle(f.flags, +btn.dataset.flag); C._renderFilters(); }));
+            wrap.querySelector(".ha-deg-all")?.addEventListener("click", () => { f.degrees.clear(); C._renderFilters(); });
+            wrap.querySelectorAll(".ha-deg").forEach(b =>
+                b.addEventListener("click", () => { toggle(f.degrees, b.dataset.deg); C._renderFilters(); }));
+            ["harm","letra","link"].forEach(k =>
+                wrap.querySelectorAll(".ha-" + k).forEach(btn =>
+                    btn.addEventListener("click", () => {
+                        const v = btn.dataset.val;
+                        f[k] = v === "null" ? null : v === "true";
+                        C._renderFilters();
+                    })));
+        },
+    };
+
+    window.HarmonicAnalysisComponent = C;
+    console.info("[HMS] HarmonicAnalysisComponent v1 loaded.");
+})();

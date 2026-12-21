@@ -187,6 +187,7 @@
         harmonicMelodic: window.HarmonicMelodicComponent,
         harmonicBass:    window.HarmonicBassComponent,
         randomTrain:     window.RandomTrainComponent,
+        harmonicAnalysis: window.HarmonicAnalysisComponent,
         guitarSampler:   window.GuitarSamplerComponent,
     };
 
