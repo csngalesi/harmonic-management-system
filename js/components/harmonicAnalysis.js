@@ -67,18 +67,18 @@
     const _songDegrees = s => _songInfo(s).set;
 
     const modChip = mk => `<span title="${mk === "!m!" ? "Modula para menor" : "Modula para maior"}"
-        style="display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px;
-        background:#8b5cf628;border:1px solid #8b5cf6;color:#a78bfa;font-weight:700;font-size:.72rem;">${mk}</span>`;
+        style="display:inline-flex;align-items:center;height:18px;padding:0 4px;border-radius:5px;
+        background:#8b5cf628;border:1px solid #8b5cf6;color:#a78bfa;font-weight:700;font-size:.62rem;">${mk}</span>`;
 
 
     const ball = (d, on = true, extraCls = "", size = 26) => {
         const c = DEG_COLORS[d];
-        const w = d === "5.5" ? size + 12 : size;
+        const w = d === "5.5" ? size + Math.round(size * .45) : size;
         return `<span class="ha-ball ${extraCls}" data-deg="${d}" title="Grau ${d}"
             style="display:inline-flex;align-items:center;justify-content:center;
-            min-width:${w}px;height:${size}px;padding:0 4px;border-radius:99px;
+            min-width:${w}px;height:${size}px;padding:0 ${size > 18 ? 4 : 2}px;border-radius:99px;
             background:${on ? c : "transparent"};color:${on ? "#fff" : c};
-            border:2px solid ${c};font-weight:700;font-size:${size > 22 ? ".8rem" : ".7rem"};
+            border:2px solid ${c};font-weight:700;font-size:${size > 22 ? ".8rem" : size > 18 ? ".7rem" : ".62rem"};
             cursor:${extraCls ? "pointer" : "default"};opacity:${on ? 1 : .45};
             box-sizing:border-box;">${d}</span>`;
     };
@@ -119,7 +119,7 @@
 
     const keyLabel = v => {
         const k = window.HarmonyEngine.allKeys().find(k => k.value === v);
-        return k ? k.label : (v || "—");
+        if (!v) return "—"; return /m$/.test(v) ? v.slice(0, -1) + "-" : v + "+";
     };
 
     const C = {
@@ -248,15 +248,15 @@
             C._list = list;
             const HE = window.HarmonyEngine;
             const rows = list.map((s, i) => {
-                const balls = _songInfo(s).seq.map(d => d.startsWith("!") ? modChip(d) : ball(d, true, "", 22)).join("");
+                const balls = _songInfo(s).seq.map(d => d.startsWith("!") ? modChip(d) : ball(d, true, "", 18)).join("");
                 return `<tr class="ha-row" data-idx="${i}" style="cursor:pointer;border-bottom:1px solid var(--glass-border);">
-                    <td style="padding:8px 10px;vertical-align:top;">
-                        <div style="font-weight:600;color:var(--text-primary);">${esc(s.title)}</div>
+                    <td style="padding:6px 8px;vertical-align:top;">
+                        <div style="font-weight:600;font-size:.82rem;line-height:1.25;color:var(--text-primary);">${esc(s.title)}</div>
                         ${s.artist ? `<div style="font-size:.72rem;color:var(--text-muted);">${esc(s.artist)}</div>` : ""}
                     </td>
-                    <td style="padding:8px 10px;vertical-align:top;white-space:nowrap;font-family:var(--font-mono);font-size:.8rem;">${esc(keyLabel(s.original_key))}</td>
+                    <td style="padding:6px 6px;vertical-align:top;white-space:nowrap;font-family:var(--font-mono);font-size:.8rem;font-weight:600;">${esc(keyLabel(s.original_key))}</td>
                     <td style="padding:8px 10px;vertical-align:top;">
-                        <div style="display:flex;flex-wrap:wrap;gap:4px;">${balls || '<span style="color:var(--text-muted);font-size:.75rem;">—</span>'}</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:3px;">${balls || '<span style="color:var(--text-muted);font-size:.75rem;">—</span>'}</div>
                     </td>
                     <td style="padding:8px 10px;vertical-align:top;">
                         <div style="font-size:.85rem;color:var(--text-primary);white-space:pre-wrap;word-break:break-word;line-height:1.5;">${s.harmony_str && s.harmony_str.trim() ? esc(s.harmony_str.trim()) : '<span style="color:var(--text-muted);">—</span>'}</div>
@@ -273,9 +273,9 @@
                 <div style="overflow-x:auto;">
                 <table style="width:100%;border-collapse:collapse;">
                     <thead><tr style="text-align:left;font-size:.7rem;letter-spacing:.06em;color:var(--text-muted);border-bottom:1px solid var(--glass-border);">
-                        <th style="padding:6px 10px;width:24%;">MÚSICA</th>
-                        <th style="padding:6px 10px;width:10%;">TOM</th>
-                        <th style="padding:6px 10px;width:18%;">GRAUS</th>
+                        <th style="padding:6px 8px;width:15%;">MÚSICA</th>
+                        <th style="padding:6px 6px;width:44px;">TOM</th>
+                        <th style="padding:6px 6px;width:22%;">GRAUS</th>
                         <th style="padding:6px 10px;">HARMONIA FUNCIONAL</th>
                     </tr></thead>
                     <tbody>${rows}</tbody>
