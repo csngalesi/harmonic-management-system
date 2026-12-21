@@ -20,28 +20,38 @@
         degCache: new Map(),
         filters: {
             setlistIds: new Set(), keys: new Set(), flags: new Set(), degrees: new Set(),
-            harm: null, letra: null, link: null,
+            harm: null, letra: null, link: null, keyMode: null,
         },
     };
 
-    // ── Extrai o conjunto de graus presentes na harmonia funcional ─────────
-    function _songDegrees(song) {
+    // ── Extrai graus (conjunto + sequência em ordem de aparição, com !m!/!M!) ──
+    function _songInfo(song) {
         const str = song.harmony_str || "";
-        if (_st.degCache.has(song.id) && _st.degCache.get(song.id).str === str)
-            return _st.degCache.get(song.id).set;
+        const c = _st.degCache.get(song.id);
+        if (c && c.str === str) return c;
         const set = new Set();
+        const seq = [];          // itens: "1".."7" | "5.5" | "!m!" | "!M!"
+        let seen = new Set();    // reinicia a cada modulação
         const HE = window.HarmonyEngine;
+        const add = d => { set.add(d); if (!seen.has(d)) { seen.add(d); seq.push(d); } };
         const walk = toks => {
             for (const t of toks || []) {
                 if (t.type === "CHORD") {
                     const m = String(t.value).match(/^[b#]?([1-7])/);
-                    if (m) set.add(m[1]);
+                    if (m) add(m[1]);
                 } else if (t.type === "DOT_DEGREE") {
-                    set.add("5.5");
+                    add("5.5");
                 } else if (t.type === "SEC_DOM") {
-                    const m = String(t.target || "").match(/^[b#]?([1-7])/);
-                    if (m) set.add(m[1]);
-                    if (String(t.target || "").includes(".")) set.add("5.5");
+                    const tg = String(t.target || "");
+                    if (tg.includes(".")) add("5.5");
+                    else { const m = tg.match(/^[b#]?([1-7])/); if (m) add(m[1]); }
+                } else if (t.type === "MOD") {
+                    const v = String(t.value || "").trim();
+                    if (v === "m" || v === "M") {
+                        const mk = `!${v}!`;
+                        if (seq[seq.length - 1] !== mk) seq.push(mk);
+                        seen = new Set();
+                    }
                 } else if (t.type === "SECTION") {
                     try { walk(HE.tokenize(t.content)); } catch (e) {}
                 }
@@ -50,9 +60,16 @@
         if (str.trim() && HE && HE.tokenize) {
             try { walk(HE.tokenize(str)); } catch (e) {}
         }
-        _st.degCache.set(song.id, { str, set });
-        return set;
+        const info = { str, set, seq };
+        _st.degCache.set(song.id, info);
+        return info;
     }
+    const _songDegrees = s => _songInfo(s).set;
+
+    const modChip = mk => `<span title="${mk === "!m!" ? "Modula para menor" : "Modula para maior"}"
+        style="display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px;
+        background:#8b5cf628;border:1px solid #8b5cf6;color:#a78bfa;font-weight:700;font-size:.72rem;">${mk}</span>`;
+
 
     const ball = (d, on = true, extraCls = "", size = 26) => {
         const c = DEG_COLORS[d];
@@ -75,6 +92,7 @@
                 return sl && [...f.setlistIds].some(id => sl.has(id));
             });
         if (f.keys.size > 0)   r = r.filter(s => f.keys.has(s.original_key));
+        if (f.keyMode)         r = r.filter(s => !!s.original_key && /m$/.test(s.original_key) === (f.keyMode === "m"));
         if (f.flags.size > 0)  r = r.filter(s => f.flags.has(s.status_flag ?? 0));
         if (f.harm !== null)   r = r.filter(s => !!(s.harmony_str && s.harmony_str.trim()) === f.harm);
         if (f.letra !== null)  r = r.filter(s => !!s.has_lyrics === f.letra);
@@ -165,7 +183,10 @@
                 }).join("")
                 : `<span style="font-size:.78rem;color:var(--text-muted);">Nenhuma playlist encontrada</span>`;
 
-            const keyChips = window.HarmonyEngine.allKeys().map(k =>
+            const keyChips = `
+                <button class="filter-pill ha-kmode${f.keyMode === "M" ? " active" : ""}" data-mode="M" style="font-weight:700;">Maiores</button>
+                <button class="filter-pill ha-kmode${f.keyMode === "m" ? " active" : ""}" data-mode="m" style="font-weight:700;margin-right:8px;">Menores</button>` +
+                window.HarmonyEngine.allKeys().map(k =>
                 `<button class="filter-pill ha-key${f.keys.has(k.value) ? " active" : ""}" data-key="${esc(k.value)}">${esc(k.label)}</button>`
             ).join("");
 
@@ -227,8 +248,7 @@
             C._list = list;
             const HE = window.HarmonyEngine;
             const rows = list.map((s, i) => {
-                const ds = _songDegrees(s);
-                const balls = DEG_ORDER.filter(d => ds.has(d)).map(d => ball(d, true, "", 22)).join("");
+                const balls = _songInfo(s).seq.map(d => d.startsWith("!") ? modChip(d) : ball(d, true, "", 22)).join("");
                 return `<tr class="ha-row" data-idx="${i}" style="cursor:pointer;border-bottom:1px solid var(--glass-border);">
                     <td style="padding:8px 10px;vertical-align:top;">
                         <div style="font-weight:600;color:var(--text-primary);">${esc(s.title)}</div>
@@ -285,6 +305,11 @@
                 }));
             wrap.querySelectorAll(".ha-key").forEach(btn =>
                 btn.addEventListener("click", () => { toggle(f.keys, btn.dataset.key); C._renderFilters(); }));
+            wrap.querySelectorAll(".ha-kmode").forEach(btn =>
+                btn.addEventListener("click", () => {
+                    f.keyMode = f.keyMode === btn.dataset.mode ? null : btn.dataset.mode;
+                    C._renderFilters();
+                }));
             wrap.querySelector(".ha-flag-all")?.addEventListener("click", () => { f.flags.clear(); C._renderFilters(); });
             wrap.querySelectorAll(".ha-flag").forEach(btn =>
                 btn.addEventListener("click", () => { toggle(f.flags, +btn.dataset.flag); C._renderFilters(); }));
