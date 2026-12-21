@@ -45,7 +45,7 @@
                     add("5.5");
                 } else if (t.type === "SEC_DOM") {
                     const tg = String(t.target || "");
-                    if (HE.isOneB && HE.isOneB(t)) { add("1b"); if (t.showTarget) add("3"); }
+                    if (HE.isOneB && HE.isOneB(t)) add("1b");
                     else if (tg.includes(".")) add("5.5");
                     else { const m = tg.match(/^[b#]?([1-7])/); if (m) add(m[1]); }
                 } else if (t.type === "MOD") {

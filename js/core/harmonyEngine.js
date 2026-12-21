@@ -21,11 +21,11 @@
     const DOT_DEG_COLOR = '#f97316'; // laranja — para acordes X.Y (ex: 5.5)
     const ONE_B_COLOR   = '#881337'; // vinho — grau "1b": dominante do 3º (5"3" / 5(3), ex: C#7 em D)
 
-    // True quando o SEC_DOM é a dominante simples do 3º grau: 5"3", 5(3), 5/(3/)...
+    // True quando o SEC_DOM é a dominante simples do 3º grau sem mostrar o alvo: 5"3", 57"3m". (5(3) conta como 3º grau)
     function isOneB(token) {
         if (!token || token.type !== 'SEC_DOM') return false;
         const pre = (token.prefix || []).map(p => String(p).replace(/\/$/, ''));
-        return pre.length === 1 && /^57?$/.test(pre[0]) && /^3[mM]?$/.test(String(token.target || ''));
+        return !token.showTarget && pre.length === 1 && /^57?$/.test(pre[0]) && /^3[mM]?$/.test(String(token.target || ''));
     }
 
     function degreeColor(deg) {
