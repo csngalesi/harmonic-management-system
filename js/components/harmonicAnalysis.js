@@ -21,6 +21,7 @@
         filters: {
             setlistIds: new Set(), keys: new Set(), flags: new Set(), degrees: new Set(),
             harm: null, letra: null, link: null, keyMode: null,
+            sort: "key",
         },
     };
 
@@ -33,7 +34,8 @@
         const seq = [];          // itens: "1".."7" | "5.5" | "!m!" | "!M!"
         let seen = new Set();    // reinicia a cada modulação
         const HE = window.HarmonyEngine;
-        const add = d => { set.add(d); if (!seen.has(d)) { seen.add(d); seq.push(d); } };
+        const all = [];          // todas as ocorrências (para similaridade)
+        const add = d => { set.add(d); all.push(d); if (!seen.has(d)) { seen.add(d); seq.push(d); } };
         const walk = toks => {
             for (const t of toks || []) {
                 if (t.type === "CHORD") {
@@ -50,6 +52,7 @@
                     if (v === "m" || v === "M") {
                         const mk = `!${v}!`;
                         if (seq[seq.length - 1] !== mk) seq.push(mk);
+                        all.push(mk);
                         seen = new Set();
                     }
                 } else if (t.type === "SECTION") {
@@ -60,7 +63,10 @@
         if (str.trim() && HE && HE.tokenize) {
             try { walk(HE.tokenize(str)); } catch (e) {}
         }
-        const info = { str, set, seq };
+        const feat = new Set([...set].map(d => "u" + d));
+        for (let i = 1; i < all.length; i++) if (all[i] !== all[i - 1]) feat.add("b" + all[i - 1] + ">" + all[i]);
+        seq.filter(x => x.startsWith("!")).forEach(x => feat.add("m" + x));
+        const info = { str, set, seq, feat };
         _st.degCache.set(song.id, info);
         return info;
     }
@@ -115,6 +121,43 @@
                 _st.memberMap[s.id].add(slId);
             });
         } catch (e) { _st.fetchedSlIds.delete(slId); }
+    }
+
+    // ── Ordenação ─────────────────────────────────────────────────────────
+    const _keyIdx = v => {
+        const i = window.HarmonyEngine.allKeys().findIndex(k => k.value === v);
+        return i < 0 ? 999 : i;
+    };
+    const _byTitle = (a, b) => String(a.title || "").localeCompare(String(b.title || ""), "pt-BR");
+    function _jaccard(A, B) {
+        if (!A.size && !B.size) return 0;
+        let inter = 0; for (const x of A) if (B.has(x)) inter++;
+        return inter / (A.size + B.size - inter);
+    }
+    // Encadeamento guloso: começa pela música mais "central" e sempre
+    // pega a próxima mais parecida (graus + pares de graus consecutivos).
+    function _sortBySimilarity(list) {
+        const withH = list.filter(s => _songInfo(s).feat.size);
+        const noH   = list.filter(s => !_songInfo(s).feat.size).sort(_byTitle);
+        const n = withH.length;
+        if (n < 3) return withH.concat(noH);
+        const F = withH.map(s => _songInfo(s).feat);
+        const M = Array.from({ length: n }, () => new Float32Array(n));
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) M[i][j] = M[j][i] = _jaccard(F[i], F[j]);
+        let cur = 0, best = -1;
+        for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) s += M[i][j]; if (s > best) { best = s; cur = i; } }
+        const used = new Uint8Array(n), out = [];
+        for (let k = 0; k < n; k++) {
+            used[cur] = 1; out.push(withH[cur]);
+            let nx = -1, nv = -1;
+            for (let j = 0; j < n; j++) if (!used[j] && M[cur][j] > nv) { nv = M[cur][j]; nx = j; }
+            if (nx < 0) break; cur = nx;
+        }
+        return out.concat(noH);
+    }
+    function _sortList(list, mode) {
+        if (mode === "sim") return _sortBySimilarity(list);
+        return list.slice().sort((a, b) => (_keyIdx(a.original_key) - _keyIdx(b.original_key)) || _byTitle(a, b));
     }
 
     const keyLabel = v => {
@@ -222,6 +265,11 @@
                     <div class="filter-row" style="align-items:center;gap:6px;">${degChips}</div>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;">
+                    <div style="display:flex;align-items:center;gap:4px;margin-right:10px;">
+                        <span class="filter-label">Ordenar:</span>
+                        <button class="filter-pill ha-sort${f.sort === "sim" ? " active" : ""}" data-sort="sim"><i class="fa-solid fa-diagram-project"></i> Similaridade harmônica</button>
+                        <button class="filter-pill ha-sort${f.sort === "key" ? " active" : ""}" data-sort="key"><i class="fa-solid fa-key"></i> Tom</button>
+                    </div>
                     ${["harm:Harm","letra:Letra","link:Link"].map(p => {
                         const [k, lbl] = p.split(":");
                         return `<div style="display:flex;align-items:center;gap:4px;">
@@ -244,7 +292,7 @@
                 box.innerHTML = `<div style="padding:1.5rem;text-align:center;color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Calculando…</div>`;
                 return;
             }
-            const list = _applyFilters(_st.allSongs);
+            const list = _sortList(_applyFilters(_st.allSongs), _st.filters.sort);
             C._list = list;
             const HE = window.HarmonyEngine;
             const rows = list.map((s, i) => {
@@ -305,6 +353,8 @@
                 }));
             wrap.querySelectorAll(".ha-key").forEach(btn =>
                 btn.addEventListener("click", () => { toggle(f.keys, btn.dataset.key); C._renderFilters(); }));
+            wrap.querySelectorAll(".ha-sort").forEach(btn =>
+                btn.addEventListener("click", () => { f.sort = btn.dataset.sort; C._renderFilters(); }));
             wrap.querySelectorAll(".ha-kmode").forEach(btn =>
                 btn.addEventListener("click", () => {
                     f.keyMode = f.keyMode === btn.dataset.mode ? null : btn.dataset.mode;
