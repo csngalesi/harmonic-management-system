@@ -140,7 +140,19 @@
     function _sortBySimilarity(list) {
         const withH = list.filter(s => _songInfo(s).seq.length);
         const noH   = list.filter(s => !_songInfo(s).seq.length).sort(_byTitle);
+        // Graus selecionados no filtro: quem os apresenta mais cedo vem antes
+        const sel = [..._st.filters.degrees];
+        const posKey = s => {
+            const q = _songInfo(s).seq;
+            const p = sel.map(d => { const i = q.indexOf(d); return i < 0 ? 999 : i; });
+            return [Math.max(...p), p.reduce((x, y) => x + y, 0)];
+        };
         withH.sort((a, b) => {
+            if (sel.length) {
+                const pa = posKey(a), pb = posKey(b);
+                if (pa[0] !== pb[0]) return pa[0] - pb[0];
+                if (pa[1] !== pb[1]) return pa[1] - pb[1];
+            }
             const A = _songInfo(a).seq, B = _songInfo(b).seq;
             const n = Math.min(A.length, B.length);
             for (let k = 0; k < n; k++) {
