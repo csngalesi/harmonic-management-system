@@ -134,26 +134,22 @@
         let inter = 0; for (const x of A) if (B.has(x)) inter++;
         return inter / (A.size + B.size - inter);
     }
-    // Encadeamento guloso: começa pela música mais "central" e sempre
-    // pega a próxima mais parecida (graus + pares de graus consecutivos).
+    // Ordem lexicográfica pela sequência de graus a partir do começo da música:
+    // 1 6 4 3 2 … < 1 6 4 3 5.5 … ; modulação (!m!/!M!) vem depois dos graus.
+    const _RANK = { "1":1, "2":2, "3":3, "4":4, "5":5, "5.5":5.5, "6":6, "7":7, "!M!":8, "!m!":9 };
     function _sortBySimilarity(list) {
-        const withH = list.filter(s => _songInfo(s).feat.size);
-        const noH   = list.filter(s => !_songInfo(s).feat.size).sort(_byTitle);
-        const n = withH.length;
-        if (n < 3) return withH.concat(noH);
-        const F = withH.map(s => _songInfo(s).feat);
-        const M = Array.from({ length: n }, () => new Float32Array(n));
-        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) M[i][j] = M[j][i] = _jaccard(F[i], F[j]);
-        let cur = 0, best = -1;
-        for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) s += M[i][j]; if (s > best) { best = s; cur = i; } }
-        const used = new Uint8Array(n), out = [];
-        for (let k = 0; k < n; k++) {
-            used[cur] = 1; out.push(withH[cur]);
-            let nx = -1, nv = -1;
-            for (let j = 0; j < n; j++) if (!used[j] && M[cur][j] > nv) { nv = M[cur][j]; nx = j; }
-            if (nx < 0) break; cur = nx;
-        }
-        return out.concat(noH);
+        const withH = list.filter(s => _songInfo(s).seq.length);
+        const noH   = list.filter(s => !_songInfo(s).seq.length).sort(_byTitle);
+        withH.sort((a, b) => {
+            const A = _songInfo(a).seq, B = _songInfo(b).seq;
+            const n = Math.min(A.length, B.length);
+            for (let k = 0; k < n; k++) {
+                const d = (_RANK[A[k]] ?? 99) - (_RANK[B[k]] ?? 99);
+                if (d) return d;
+            }
+            return (A.length - B.length) || _byTitle(a, b);
+        });
+        return withH.concat(noH);
     }
     function _sortList(list, mode) {
         if (mode === "sim") return _sortBySimilarity(list);
