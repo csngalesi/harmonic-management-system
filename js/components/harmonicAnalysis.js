@@ -426,6 +426,7 @@
                     head: [["Música", "Tom", "Graus", "Harmonia funcional"]],
                     body,
                     theme: "grid",
+                    rowPageBreak: "avoid",   // não divide uma música entre páginas
                     styles: { fontSize: 7.5, cellPadding: 1.5, valign: "top", overflow: "linebreak" },
                     headStyles: { fillColor: [30, 30, 40], textColor: 255 },
                     columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 11, halign: "center", fontStyle: "bold" },
