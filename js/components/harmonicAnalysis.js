@@ -12,8 +12,8 @@
 
     const FLAG_LBL = ["Sem flag","Verde","Amarelo","Vermelho","Azul","Roxo","Outro"];
     const DEG_COLORS = { "1":"#ef4444","2":"#eab308","3":"#16a34a","4":"#795548",
-                         "5":"#2563eb","5.5":"#f97316","6":"#f472b6","7":"#6b7280" };
-    const DEG_ORDER = ["1","2","3","4","5","5.5","6","7"];
+                         "5":"#2563eb","5.5":"#f97316","6":"#f472b6","7":"#6b7280","1b":"#881337" };
+    const DEG_ORDER = ["1","2","3","4","5","5.5","6","7","1b"];
 
     const _st = {
         setlists: [], allSongs: [], memberMap: {}, fetchedSlIds: new Set(),
@@ -45,7 +45,8 @@
                     add("5.5");
                 } else if (t.type === "SEC_DOM") {
                     const tg = String(t.target || "");
-                    if (tg.includes(".")) add("5.5");
+                    if (HE.isOneB && HE.isOneB(t)) { add("1b"); if (t.showTarget) add("3"); }
+                    else if (tg.includes(".")) add("5.5");
                     else { const m = tg.match(/^[b#]?([1-7])/); if (m) add(m[1]); }
                 } else if (t.type === "MOD") {
                     const v = String(t.value || "").trim();
@@ -79,7 +80,7 @@
 
     const ball = (d, on = true, extraCls = "", size = 26) => {
         const c = DEG_COLORS[d];
-        const w = d === "5.5" ? size + Math.round(size * .45) : size;
+        const w = (d === "5.5" || d === "1b") ? size + Math.round(size * .45) : size;
         return `<span class="ha-ball ${extraCls}" data-deg="${d}" title="Grau ${d}"
             style="display:inline-flex;align-items:center;justify-content:center;
             min-width:${w}px;height:${size}px;padding:0 ${size > 18 ? 4 : 2}px;border-radius:99px;
@@ -136,7 +137,7 @@
     }
     // Ordem lexicográfica pela sequência de graus a partir do começo da música:
     // 1 6 4 3 2 … < 1 6 4 3 5.5 … ; modulação (!m!/!M!) vem depois dos graus.
-    const _RANK = { "1":1, "2":2, "3":3, "4":4, "5":5, "5.5":5.5, "6":6, "7":7, "!M!":8, "!m!":9 };
+    const _RANK = { "1":1, "2":2, "3":3, "4":4, "5":5, "5.5":5.5, "6":6, "7":7, "1b":7.5, "!M!":8, "!m!":9 };
     function _sortBySimilarity(list) {
         const withH = list.filter(s => _songInfo(s).seq.length);
         const noH   = list.filter(s => !_songInfo(s).seq.length).sort(_byTitle);
@@ -438,7 +439,7 @@
                         const maxX = d.cell.x + d.cell.width - 1.5;
                         d.cell.raw._seq.forEach(t => {
                             const isMod = t.startsWith("!");
-                            const w = isMod ? 6 : (t === "5.5" ? 5.6 : r * 2);
+                            const w = isMod ? 6 : ((t === "5.5" || t === "1b") ? 5.6 : r * 2);
                             if (x + w > maxX) { x = d.cell.x + 1.5; y += r * 2 + 1; }
                             const col = isMod ? [139, 92, 246] : _hex(DEG_COLORS[t] || "#888888");
                             doc.setFillColor(...col);

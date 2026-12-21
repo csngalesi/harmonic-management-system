@@ -19,6 +19,14 @@
     // Index = degree (1-7); index 0 unused. One fixed color per degree.
     const DEG_COLORS = ['', '#ef4444', '#eab308', '#16a34a', '#795548', '#2563eb', '#f472b6', '#6b7280'];
     const DOT_DEG_COLOR = '#f97316'; // laranja — para acordes X.Y (ex: 5.5)
+    const ONE_B_COLOR   = '#881337'; // vinho — grau "1b": dominante do 3º (5"3" / 5(3), ex: C#7 em D)
+
+    // True quando o SEC_DOM é a dominante simples do 3º grau: 5"3", 5(3), 5/(3/)...
+    function isOneB(token) {
+        if (!token || token.type !== 'SEC_DOM') return false;
+        const pre = (token.prefix || []).map(p => String(p).replace(/\/$/, ''));
+        return pre.length === 1 && /^57?$/.test(pre[0]) && /^3[mM]?$/.test(String(token.target || ''));
+    }
 
     function degreeColor(deg) {
         if (!deg || deg < 1 || deg > 7) return null;
@@ -442,7 +450,7 @@
                     const pd = token.prefix[pi];
                     const hasSlash = pd.endsWith('/');
                     const cleanPd  = hasSlash ? pd.slice(0, -1) : pd;
-                    result.push({ type: 'CHORD', value: renderDegreeToken(cleanPd, targetKey), deg: tDeg, isMinorChord: tIsMinor });
+                    result.push({ type: 'CHORD', value: renderDegreeToken(cleanPd, targetKey), deg: tDeg, isMinorChord: tIsMinor, isOneB: isOneB(token) });
                     if (hasSlash && pi < token.prefix.length - 1) {
                         result.push({ type: 'STRUCT', value: '/' });
                     }
@@ -1073,7 +1081,7 @@
                             const sDegM   = t.target.match(/^[b#]?([1-7])/);
                             const sDeg    = sDegM ? parseInt(sDegM[1]) : null;
                             const sIsMin  = /^[b#]?[1-7][mho]/.test(t.target);
-                            const sColor  = degreeColor(sDeg, sIsMin);
+                            const sColor  = isOneB(t) ? ONE_B_COLOR : degreeColor(sDeg, sIsMin);
                             const sStyle  = sColor ? ` style="background:${sColor}28;border-color:${sColor};color:${sColor};"` : '';
                             out.push(`<span class="sd-chord"${sStyle}>${_esc(prefix + slashB + open + t.target + slashA + close)}</span>`);
                             break;
@@ -1103,6 +1111,10 @@
 
         /** Returns the degree color (CSS hex string) for a given degree (1-7) and minor flag. */
         degreeColor,
+
+        /** Grau especial "1b" (5"3"): detecção e cor vinho. */
+        isOneB,
+        ONE_B_COLOR,
 
         // For unit testing
         _noteToIdx: noteToIdx,

@@ -1266,6 +1266,7 @@
                 // Helper: inline color style for a chord token
                 const colorOf = (t) => {
                     if (!t) return null;
+                    if (t.isOneB) return (window.HarmonyEngine && window.HarmonyEngine.ONE_B_COLOR) || '#881337';
                     if (t.isDotDegree) return '#f97316';
                     let d = t.deg;
                     if (!d || d < 1 || d > 7) {
@@ -2230,6 +2231,7 @@
                 const curR = optRoot || root;
                 const colorOf = (t) => {
                     if (!t) return null;
+                    if (t.isOneB) return (window.HarmonyEngine && window.HarmonyEngine.ONE_B_COLOR) || '#881337';
                     if (t.isDotDegree) return '#f97316';
                     let d = t.deg;
                     if (!d || d < 1 || d > 7) {
